@@ -10,7 +10,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: CVMStudioLabs/cvm
-          ref: 2efb0d27f6644c5b87dee8570367200892bc88f6
+          ref: f61061baa7efb71ae01b3eba4aecaa61981041dd
           path: sdk
       - run: |
           cmake -S sdk -B build/base -DBUILD_TESTING=OFF

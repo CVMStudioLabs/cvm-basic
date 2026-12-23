@@ -27,10 +27,24 @@ with tempfile.TemporaryDirectory(prefix="compiler test ") as tmp:
     assert subprocess.check_output([sdk / "cvm", output], timeout=10).strip() == expected
     if sys.argv[2] == "2":
         for name, options, lines in [
+            ("input", [], b"Minutes? 120 seconds\n"),
+            ("files", [], b"Cannot read project.json. Check host file access.\n"),
+            ("thermometer", ["--target", "sim-pico2", "--tmp102", "23"], b"Temperature: 23.0000 C\n"),
             ("tables", [], b"Sum of squares = 55\n"),
             ("blink", ["--target", "sim-pico2"], b"LED on\nLED off\n" * 2),
         ]:
             subprocess.run([sdk / "cvmcc", "-g", example / (name + ".bas"),
-                            "-lguest", "-o", output], check=True, timeout=30,
+                            "-lperipherals", "-lfixed", "-lguest", "-o", output], check=True, timeout=30,
                            env=dict(os.environ, CVM_BINDIR=tmp))
-            assert subprocess.check_output([sdk / "cvm", *options, output], timeout=10) == lines
+            assert subprocess.check_output([sdk / "cvm", *options, output], input=b"2\n", timeout=10) == lines
+        invalid = Path(tmp) / "invalid.bas"
+        invalid.write_text("DIM temperature\nPRINT temprature\nPRINT missing\n")
+        errors = subprocess.run([local["cvmbasic"], invalid], capture_output=True, timeout=10)
+        assert errors.returncode and b"Did you mean 'temperature'" in errors.stderr
+        assert b"invalid.bas:3:" in errors.stderr
+        invalid.write_text("PRINT twice(1,2)\n")
+        helper = Path(tmp) / "helper.bas"
+        helper.write_text("FUNCTION twice(n)\nRETURN n*2\nEND FUNCTION\n")
+        errors = subprocess.run([sdk / "cvmcc", invalid, helper, "-lguest", "-o", output],
+                                env=dict(os.environ, CVM_BINDIR=tmp), capture_output=True, timeout=10)
+        assert errors.returncode and b"expects 1 argument" in errors.stderr, errors
