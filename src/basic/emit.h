@@ -1,4 +1,5 @@
 /** @file Private BASIC emit routines. */
+static int last_line;
 static Record *emit(int op, int a, Word b, Word c, const char *label, int col) {
   Record *r = calloc(1, sizeof *r);
   if (!r)
@@ -11,6 +12,8 @@ static Record *emit(int op, int a, Word b, Word c, const char *label, int col) {
   r->c = c;
   r->file = path;
   r->line = row;
+  if (op != LABEL && op != DEBUG_RECORD)
+    last_line = row;
   if (col && sites) {
     r->path = path;
     r->row = row;
@@ -84,6 +87,13 @@ static int call(char *name, int col, int *args, int count) {
   for (i = 0; i < count; ++i)
     emit(PUSH, args[i], 0, 0, NULL, 0);
   return result(CALL, address, 0);
+}
+/** Keep BASIC signatures out of the guest image and debug map. */
+static void arity_record(const char *name, int count, int col) {
+  char info[4160];
+  sprintf(info, "K %c %s %d %d %d %s", col ? 'C' : 'D', name, count, row, col,
+          sites ? path : "-");
+  emit(DEBUG_RECORD, 0, 0, 0, info, 0);
 }
 static int global_address(int i) {
   char buf[32];

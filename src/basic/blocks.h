@@ -1,7 +1,7 @@
 /** @file Structured blocks lower to ordinary CVM1 branches. */
 enum Kind { IF_BLOCK, SELECT_BLOCK, FOR_BLOCK, WHILE_BLOCK, DO_BLOCK };
 typedef struct {
-  int start, again, index, step, kind, done, other, value, seen;
+  int opening, start, again, index, step, kind, done, other, value, seen;
 } Block;
 static Block blocks[64];
 static int depth, serial;
@@ -14,6 +14,13 @@ static void branch(int op, int r, int id) {
 }
 static void mark(int id) { branch(LABEL, 0, id); }
 static void jump(int id) { branch(JMP, 0, id); }
+/** Attribute a synthetic jump over an unselected arm to its predecessor. */
+static void skip_arm(int id) {
+  int saved = row;
+  row = last_line;
+  jump(id);
+  row = saved;
+}
 static void unless(int value, int id) {
   branch(JNZ, result(EQ, value, result(IMM, 0, 0)), id);
 }
@@ -24,6 +31,7 @@ static Block *begin_block(int kind) {
   b = &blocks[depth++];
   memset(b, 0, sizeof *b);
   b->kind = kind;
+  b->opening = row;
   b->done = label_id();
   return b;
 }
@@ -31,6 +39,16 @@ static Block *require_block(int kind) {
   if (!depth || blocks[depth - 1].kind != kind)
     fail("mismatched block");
   return &blocks[depth - 1];
+}
+/** Name the missing terminator and its opening source line. */
+static void unclosed(void) {
+  static const char *ends[] = {"END IF", "END SELECT", "NEXT", "END WHILE",
+                               "LOOP"};
+  Block *b = &blocks[depth - 1];
+  char msg[112];
+  sprintf(msg, "unclosed block: expected %s for line %d", ends[b->kind],
+          b->opening);
+  fail(msg);
 }
 /** Return zero when a statement belongs to the ordinary parser. */
 static int decision(char *key) {
@@ -42,7 +60,7 @@ static int decision(char *key) {
       b = require_block(IF_BLOCK);
       if (!b->other)
         fail("duplicate ELSE");
-      jump(b->done);
+      skip_arm(b->done);
       mark(b->other);
       b->other = 0;
       if (!strcmp(key, "else"))
@@ -62,7 +80,7 @@ static int decision(char *key) {
     if (b->seen) {
       if (!b->other)
         fail("CASE after ELSE");
-      jump(b->done);
+      skip_arm(b->done);
       mark(b->other);
     }
     b->seen = 1;
@@ -77,7 +95,7 @@ static int decision(char *key) {
     else if (word("select"))
       b = require_block(SELECT_BLOCK);
     else
-      fail("unclosed block");
+      unclosed();
     if (b->other)
       mark(b->other);
     mark(b->done);
