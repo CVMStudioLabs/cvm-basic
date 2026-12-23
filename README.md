@@ -1,9 +1,7 @@
-# Experimental integer BASIC compiler for CVM
+# CVM BASIC
 
-The initial source matches [CVM 5595c36](https://github.com/CVMStudioLabs/cvm/tree/5595c36dd1560c2e4ac60d9905a26ebbfd97fc13).
-Use a CMake installation of that development SDK or a compatible build.
-Version 0.1.0 predates the shared IR library. See the
-[language and ABI guide](https://github.com/CVMStudioLabs/cvm/blob/master/docs/front-ends.md).
+A structured BASIC compiler for the CVM register IR. Read the [language guide](BASIC.md) for desktop and Pico 2 programs. Build and install the current [CVM SDK](https://github.com/CVMStudioLabs/cvm) first. The SDK supplies the VM, debugger, headers and guest runtime. Version 0.1.1 predates these runtime helpers.
+
 
 ```sh
 cmake -S . -B build -DCVM_SDK="/absolute/path/to/installed/sdk"

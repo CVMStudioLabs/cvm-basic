@@ -25,3 +25,12 @@ with tempfile.TemporaryDirectory(prefix="compiler test ") as tmp:
                     source, example / "shift.c", *libraries, "-o", output],
                    env=dict(os.environ, CVM_BINDIR=tmp), check=True, timeout=30)
     assert subprocess.check_output([sdk / "cvm", output], timeout=10).strip() == expected
+    if sys.argv[2] == "2":
+        for name, options, lines in [
+            ("tables", [], b"Sum of squares = 55\n"),
+            ("blink", ["--target", "sim-pico2"], b"LED on\nLED off\n" * 2),
+        ]:
+            subprocess.run([sdk / "cvmcc", "-g", example / (name + ".bas"),
+                            "-lguest", "-o", output], check=True, timeout=30,
+                           env=dict(os.environ, CVM_BINDIR=tmp))
+            assert subprocess.check_output([sdk / "cvm", *options, output], timeout=10) == lines

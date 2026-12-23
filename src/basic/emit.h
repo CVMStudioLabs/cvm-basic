@@ -1,0 +1,92 @@
+/** @file Private BASIC emit routines. */
+static Record *emit(int op, int a, Word b, Word c, const char *label, int col) {
+  Record *r = calloc(1, sizeof *r);
+  if (!r)
+    fail("out of memory");
+  *tail = r;
+  tail = &r->next;
+  r->op = op;
+  r->a = a;
+  r->b = b;
+  r->c = c;
+  r->file = path;
+  r->line = row;
+  if (col && sites) {
+    r->path = path;
+    r->row = row;
+    r->column = col;
+  }
+  r->label = "-";
+  if (label) {
+    r->label = malloc(strlen(label) + 1);
+    if (!r->label)
+      fail("out of memory");
+    strcpy(r->label, label);
+  }
+  return r;
+}
+static int result(int op, Word b, Word c) {
+  if ((unsigned)registers >= MAX_REGS)
+    fail("function too large");
+  types[registers] = INTEGER;
+  emit(op, registers, b, c, NULL, 0);
+  return registers++;
+}
+static int reserve(int size) {
+  if (entry->c < 8)
+    entry->c = 8;
+  entry->c += size;
+  return (int)entry->c;
+}
+/** Mirror BASIC bindings into stable frame slots for the source debugger. */
+static void expose(int index, int parameter) {
+  char record[128];
+  int offset, address;
+  if (!offsets[index])
+    offsets[index] = reserve(4);
+  offset = offsets[index];
+  if (debug && !ids[index]) {
+    static int next_type = 4;
+    int j, type = kinds[index] + 1, size = 4;
+    for (j = dimensions[index] - 1; j >= 0; j--) {
+      size *= extent[index][j];
+      sprintf(record, "T %d a %d 0 %d", ++next_type, size, type);
+      type = next_type;
+      emit(DEBUG_RECORD, 0, 0, 0, record, 0);
+    }
+    ids[index] = ++next_id;
+    sprintf(record, "V %d %c %d %d %s", offset, parameter ? 'p' : 'l', type,
+            ids[index], names[index]);
+    emit(DEBUG_RECORD, 0, 0, 0, record, 0);
+    if (parameter) {
+      sprintf(record, "A %d %d", ids[index], index);
+      emit(DEBUG_RECORD, 0, 0, 0, record, 0);
+    }
+  }
+  if (entry->c < (Word)offset)
+    entry->c = offset;
+  if (dimensions[index])
+    return;
+  address = result(LOCAL, offset, 0);
+  emit(STORE, slots[index], address, 4, NULL, 0);
+}
+static int address_of(const char *name, int col) {
+  if ((unsigned)registers >= MAX_REGS)
+    fail("function too large");
+  types[registers] = INTEGER;
+  emit(IMM, registers, 0, 0, name, col);
+  return registers++;
+}
+/** Evaluate all arguments before emitting PUSH so nested calls remain isolated.
+ */
+static int call(char *name, int col, int *args, int count) {
+  int i, address = address_of(name, col);
+  for (i = 0; i < count; ++i)
+    emit(PUSH, args[i], 0, 0, NULL, 0);
+  return result(CALL, address, 0);
+}
+static int global_address(int i) {
+  char buf[32];
+  sprintf(buf, ".shared%d", i);
+  return address_of(buf, 0);
+}
